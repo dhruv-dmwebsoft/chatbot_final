@@ -19,7 +19,7 @@ function getDefaultProviderModel(): { provider: Provider; model: string } {
 }
 
 export default function ChatWindow() {
-  const { activeConversation, messages, loading, sendMessage, stopStreaming, startNewConversation } =
+  const { activeConversation, messages, isStreamingActive, streamingMessage, sendMessage, stopStreaming, startNewConversation } =
     useChat();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -53,15 +53,16 @@ export default function ChatWindow() {
     setMounted(true);
   }, []);
 
-  // Smart auto-scroll: only scroll to bottom if user is already near the bottom
+  // Smart auto-scroll: only scroll to bottom if user is already near the bottom.
+  // Uses 'instant' so the user can scroll up without fighting a smooth animation.
   useEffect(() => {
     if (isAutoScrollingRef.current) {
       const container = scrollContainerRef.current;
       if (container) {
-        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        container.scrollTo({ top: container.scrollHeight, behavior: 'instant' });
       }
     }
-  }, [messages]);
+  }, [messages, streamingMessage?.content]);
 
   // Track scroll position to determine if user is near bottom
   const handleScroll = useCallback(() => {
@@ -222,10 +223,17 @@ export default function ChatWindow() {
                 />
               </div>
             ))}
-            {loading && (
-              messages[messages.length - 1]?.role !== 'assistant' ||
-              messages[messages.length - 1]?.content === ''
-            ) && (
+            {streamingMessage && streamingMessage.conversationId === activeConversation?.id && (
+              <div
+                key={streamingMessage.id}
+                id={`msg-${messages.length}`}
+                data-msg-index={messages.length}
+                ref={(el) => setMsgRef(messages.length, el)}
+              >
+                <MessageBubble message={streamingMessage} />
+              </div>
+            )}
+            {isStreamingActive && streamingMessage && streamingMessage.content === '' && (
               <div className="flex justify-start mb-3">
                 <div className="bg-bg-secondary border border-[var(--border-color-light)] rounded-2xl rounded-bl-md px-4 py-2.5">
                   <div className="flex gap-1">
@@ -266,7 +274,7 @@ export default function ChatWindow() {
       />
 
       {/* Input */}
-      <ChatInput onSend={handleSend} onStop={stopStreaming} loading={loading} />
+      <ChatInput onSend={handleSend} onStop={stopStreaming} loading={isStreamingActive} />
     </div>
   );
 }

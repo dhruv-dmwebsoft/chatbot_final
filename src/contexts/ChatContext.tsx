@@ -17,6 +17,11 @@ interface ChatContextType {
   activeConversation: Conversation | null;
   messages: Message[];
   loading: boolean;
+  /** True only when the active conversation is the one currently being streamed */
+  isStreamingActive: boolean;
+  /** The assistant reply currently being streamed, or null when idle.
+   *  Rendered directly by the UI so switching away and back never loses the live stream. */
+  streamingMessage: Message | null;
   setActiveConversation: (conv: Conversation | null) => void;
   startNewConversation: (provider: Provider, model: string) => Promise<Conversation>;
   sendMessage: (content: string, images?: string[], providerOverride?: Provider, modelOverride?: string) => Promise<void>;
@@ -35,6 +40,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Track which conversation is currently being streamed
+  const streamingConvIdRef = useRef<string | null>(null);
+  // Single source of truth for the in-flight assistant reply. Rendered directly
+  // by the UI (ChatWindow) so it updates live regardless of which conversation
+  // the user is currently viewing. Never merged into `messages` until it's saved.
+  const [streamingMessage, setStreamingMessage] = useState<Message | null>(null);
 
   // Keep ref in sync with state
   useEffect(() => {
@@ -145,16 +156,30 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       }));
 
       setLoading(true);
+      streamingConvIdRef.current = activeConversation.id;
       const controller = new AbortController();
       abortControllerRef.current = controller;
       let assistantContent = '';
+      const streamConversationId = activeConversation.id;
       const assistantMsg: Message = {
         id: crypto.randomUUID(),
-        conversationId: activeConversation.id,
+        conversationId: streamConversationId,
         role: 'assistant',
         content: '',
         timestamp: new Date().toISOString(),
       };
+      // Start streaming — the bubble shows live content in the UI
+      setStreamingMessage({ ...assistantMsg });
+
+      // Only touch `messages` if the user is still viewing this conversation.
+      // Guards against appending to another conversation's view, and dedupes
+      // in case a re-fetch already loaded the same message id.
+      const appendIfOnConv = (msg: Message) => {
+        if (activeConversationRef.current?.id === streamConversationId) {
+          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        }
+      };
+
       try {
         console.log('Sending chat request:', {
           provider: activeProvider,
@@ -181,53 +206,61 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           throw new Error(error.error || 'Chat request failed');
         }
 
-        // Read streaming response
+        // Read streaming response — robust SSE parser
         const reader = response.body!.getReader();
         const decoder = new TextDecoder();
-        setMessages((prev) => [...prev, assistantMsg]);
 
-        while (true) {
+        let streamDone = false;
+        let buffer = '';
+        while (!streamDone) {
           const { done, value } = await reader.read();
           if (done) break;
 
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split('\n');
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop()!; // keep incomplete last line in buffer
 
           for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              const data = line.slice(6);
-              if (data === '[DONE]') break;
-              try {
-                const parsed = JSON.parse(data);
-                const content = parsed.choices?.[0]?.delta?.content || '';
-                if (content) {
-                  assistantContent += content;
-                  setMessages((prev) => {
-                    const updated = [...prev];
-                    const last = updated[updated.length - 1];
-                    if (last.role === 'assistant') {
-                      updated[updated.length - 1] = {
-                        ...last,
-                        content: assistantContent,
-                      };
-                    }
-                    return updated;
-                  });
-                }
-              } catch {}
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            if (data === '[DONE]') {
+              streamDone = true;
+              break;
+            }
+            try {
+              const parsed = JSON.parse(data);
+              const delta = parsed.choices?.[0]?.delta || {};
+              const token = delta.content || '';
+              if (token) {
+                assistantContent += token;
+                // Update the single streaming bubble. Safe to set even when the
+                // user is viewing another conversation — the bubble is only
+                // rendered when its conversation is active again.
+                setStreamingMessage((m) => (m ? { ...m, content: assistantContent } : m));
+              }
+            } catch {
+              // Unparseable SSE line — log instead of silently discarding
+              console.warn('[SSE] skipped unparseable:', data.slice(0, 120));
             }
           }
         }
 
-        // Save assistant message
+        // Save assistant message to IndexedDB (always, even if user switched)
         const finalAssistantMsg: Message = {
           ...assistantMsg,
           content: assistantContent,
         };
         await addMessage(finalAssistantMsg);
+        // Remove the streaming bubble and show the persisted message in the UI
+        setStreamingMessage(null);
+        appendIfOnConv(finalAssistantMsg);
 
-        // Update conversation title from first message
-        if (activeConversation.title === 'New Chat') {
+        // Update conversation title from first user message (only if still active)
+        if (
+          activeConversationRef.current?.id === streamConversationId &&
+          activeConversation.title === 'New Chat'
+        ) {
           const updated = {
             ...activeConversation,
             title: content.slice(0, 50) + (content.length > 50 ? '...' : ''),
@@ -239,35 +272,44 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (error: any) {
         if (error.name === 'AbortError') {
-          // User stopped streaming — save whatever content we have
+          // User stopped streaming — save whatever content we have to IndexedDB
           if (assistantContent) {
             const partialMsg: Message = {
               ...assistantMsg,
               content: assistantContent,
             };
             await addMessage(partialMsg);
+            setStreamingMessage(null);
+            appendIfOnConv(partialMsg);
           } else {
-            // No content received yet — remove the empty assistant message
-            setMessages((prev) => prev.filter((m) => m.id !== assistantMsg.id));
+            // No content received yet — just drop the empty streaming bubble
+            setStreamingMessage(null);
           }
         } else {
           console.error('Chat send error:', error);
+          // Save error to IndexedDB so it persists
           const errorMsg: Message = {
             id: crypto.randomUUID(),
-            conversationId: activeConversation.id,
+            conversationId: streamConversationId,
             role: 'assistant',
             content: `Error: ${error.message}`,
             timestamp: new Date().toISOString(),
           };
           await addMessage(errorMsg);
-          setMessages((prev) => [...prev, errorMsg]);
+          setStreamingMessage(null);
+          // Only show error in UI if still on same conversation
+          appendIfOnConv(errorMsg);
         }
       } finally {
         abortControllerRef.current = null;
+        // Only clear if this stream is still the current one (handles concurrent streams)
+        if (streamingConvIdRef.current === streamConversationId) {
+          streamingConvIdRef.current = null;
+        }
         setLoading(false);
       }
     },
-    [activeConversation, messages]
+    [activeConversation]
   );
 
   const deleteConv = useCallback(
@@ -289,6 +331,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     return searchMessages(query);
   }, []);
 
+  const isStreamingActive =
+    loading && streamingConvIdRef.current === activeConversation?.id;
+
   return (
     <ChatContext.Provider
       value={{
@@ -296,6 +341,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         activeConversation,
         messages,
         loading,
+        isStreamingActive,
+        streamingMessage,
         setActiveConversation,
         startNewConversation,
         sendMessage,
