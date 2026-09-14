@@ -26,7 +26,7 @@ export default function Modal({ isOpen, onClose, title, children }: ModalProps) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="fixed inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative bg-bg-secondary border border-[var(--border-color-light)] rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
+      <div className="relative bg-bg-secondary border border-[var(--border-color-light)] rounded-xl shadow-2xl w-full max-w-md mx-4 p-6 max-h-[calc(100vh-3rem)] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
           <button

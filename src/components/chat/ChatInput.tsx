@@ -11,8 +11,8 @@ interface ChatInputProps {
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIZE_MB = 5;
 // Textarea grows up to 7 rendered lines, then a scrollbar appears.
-// 16px font * 1.6 line-height = 25.6px per line, + 24px vertical padding (py-3).
-const TEXTAREA_LINE_HEIGHT = 25.6;
+// 14px font * 1.6 line-height = 22.4px per line, + 24px vertical padding (py-3).
+const TEXTAREA_LINE_HEIGHT = 22.4;
 const TEXTAREA_V_PADDING = 24;
 const MAX_GROW_HEIGHT = 7 * TEXTAREA_LINE_HEIGHT + TEXTAREA_V_PADDING;
 
@@ -95,8 +95,8 @@ export default function ChatInput({ onSend, onStop, loading }: ChatInputProps) {
   const canSend = message.trim() || images.length > 0;
 
   return (
-    <div className="border-t border-[var(--border-color)] bg-bg-primary p-4">
-      <div className="w-[80%] max-w-3xl mx-auto">
+    <div className="border-t border-[var(--border-color)] bg-bg-primary p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-4">
+      <div className="w-full sm:w-[80%] max-w-3xl mx-auto px-1 sm:px-0">
         {/* Image preview tray */}
         {images.length > 0 && (
           <div className="flex gap-2 mb-3 flex-wrap">
@@ -151,7 +151,7 @@ export default function ChatInput({ onSend, onStop, loading }: ChatInputProps) {
             onKeyDown={handleKeyDown}
             placeholder="Type a message..."
             rows={1}
-            className={`flex-1 px-4 py-3 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl text-[16px] leading-[1.6] text-text-primary
+            className={`flex-1 px-4 py-3 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl text-[14px] sm:text-[16px] leading-[1.6] text-text-primary
               placeholder:text-text-muted resize-none ${showScroll ? 'overflow-y-auto' : 'overflow-y-hidden'}`}
             style={{ maxHeight: `${MAX_GROW_HEIGHT}px` }}
           />

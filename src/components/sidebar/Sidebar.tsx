@@ -7,7 +7,14 @@ import { useChat } from '@/contexts/ChatContext';
 import { updateConversation } from '@/lib/db';
 import SearchBar from './SearchBar';
 
-export default function Sidebar() {
+interface SidebarProps {
+  /** On mobile this toggles the sidebar as an overlay drawer. */
+  mobileOpen?: boolean;
+  /** Called when the drawer should close (backdrop tap, selecting a chat). */
+  onClose?: () => void;
+}
+
+export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const {
     conversations,
     activeConversation,
@@ -102,15 +109,26 @@ export default function Sidebar() {
   const recentChats = searchQuery.trim() ? searchResults : conversations.slice(0, 7);
 
   return (
-    <div
-      className="relative w-64 bg-bg-secondary border-r border-[var(--border-color)] flex flex-col h-full"
-      style={{
-        // Very tight background fade at the very bottom edge only —
-        // the rest stays flat sidebar gray, no spread above the transition.
-        backgroundImage:
-          'linear-gradient(to bottom, transparent 0%, transparent 95%, var(--bg-primary) 100%)',
-      }}
-    >
+    <>
+      {/* Mobile backdrop — only below md, when the drawer is open */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          onClick={onClose}
+          aria-hidden
+        />
+      )}
+      <div
+        className={`relative z-40 flex flex-col h-full w-64 bg-bg-secondary border-r border-[var(--border-color)]
+          max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:shadow-2xl
+          ${mobileOpen ? 'max-md:flex' : 'max-md:hidden'}`}
+        style={{
+          // Very tight background fade at the very bottom edge only —
+          // the rest stays flat sidebar gray, no spread above the transition.
+          backgroundImage:
+            'linear-gradient(to bottom, transparent 0%, transparent 95%, var(--bg-primary) 100%)',
+        }}
+      >
       {/* Header — "AI Chat" with full-width underline + search icon */}
       <div className="px-4 pt-4 pb-3 border-b border-[var(--border-color)]">
         <div className="flex items-center justify-between">
@@ -133,6 +151,7 @@ export default function Sidebar() {
             if (activeConversation) {
               setActiveConversation(null);
             }
+            onClose?.();
           }}
           className={`flex items-center gap-2 w-full px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
             !activeConversation
@@ -163,7 +182,7 @@ export default function Sidebar() {
             return (
               <div
                 key={conv.id}
-                onClick={() => { if (!isEditing) setActiveConversation(conv); }}
+                onClick={() => { if (!isEditing) { setActiveConversation(conv); onClose?.(); } }}
                 className={`group flex items-center gap-2 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
                   isActive
                     ? 'bg-bg-tertiary text-text-primary'
@@ -337,6 +356,7 @@ export default function Sidebar() {
                       onClick={() => {
                         setActiveConversation(conv);
                         closeSearchModal();
+                        onClose?.();
                       }}
                       className="w-full flex items-center gap-3 px-5 py-2.5 text-left hover:bg-bg-tertiary transition-colors"
                     >
@@ -356,5 +376,6 @@ export default function Sidebar() {
         </div>
       )}
     </div>
+    </>
   );
 }

@@ -23,12 +23,12 @@ export default function SettingsPage() {
   }, []);
 
   return (
-    <div className="flex h-screen bg-bg-primary">
-      {/* Sidebar — matches chat page sidebar style */}
-      <div className="w-64 bg-bg-secondary border-r border-[var(--border-color)] flex flex-col h-full">
+    <div className="flex h-dvh bg-bg-primary flex-col md:flex-row overflow-hidden">
+      {/* Sidebar — matches chat page sidebar style; horizontal tab bar on mobile */}
+      <div className="flex items-center gap-2 w-full md:w-64 bg-bg-secondary border-b md:border-b-0 md:border-r border-[var(--border-color)] px-3 py-2 md:flex-col md:items-stretch md:gap-0 md:px-0 md:py-0 md:h-full shrink-0 overflow-x-auto">
         {/* Header */}
-        <div className="px-4 pt-4 pb-0">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
+        <div className="md:px-4 md:pt-4 md:pb-0 shrink-0">
+          <div className="flex items-center justify-between md:pb-3 md:border-b md:border-[var(--border-color)]">
             <Link
               href="/chat"
               className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors"
@@ -42,10 +42,10 @@ export default function SettingsPage() {
         </div>
 
         {/* Categories */}
-        <div className="px-2 py-3 space-y-1">
+        <div className="flex items-center md:flex-col md:items-stretch md:space-y-1 md:px-2 md:py-3 gap-1">
           <button
             onClick={() => setActiveTab('general')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap md:w-full ${
               activeTab === 'general'
                 ? 'bg-bg-tertiary text-text-primary'
                 : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
@@ -59,7 +59,7 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={() => setActiveTab('api-keys')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap md:w-full ${
               activeTab === 'api-keys'
                 ? 'bg-bg-tertiary text-text-primary'
                 : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
@@ -79,7 +79,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Main content */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto min-w-0">
         {activeTab === 'general' ? (
           <GeneralSettings theme={theme} setTheme={setTheme} />
         ) : (
@@ -97,7 +97,7 @@ function GeneralSettings({ theme, setTheme }: { theme: string; setTheme: (t: 'da
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   return (
-    <div className="max-w-2xl mx-auto px-8 py-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-8 py-10">
       <h2 className="text-xl font-bold text-text-primary mb-1">General</h2>
       <p className="text-sm text-text-secondary mb-8">Customize your experience</p>
 
@@ -169,8 +169,8 @@ function ApiKeysSettings({
   setShowForm: (v: boolean) => void;
 }) {
   return (
-    <div className="max-w-3xl mx-auto px-8 py-10">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-3xl mx-auto px-4 sm:px-8 py-10">
+      <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
         <div>
           <h2 className="text-xl font-bold text-text-primary">API Keys</h2>
           <p className="text-sm text-text-secondary mt-1">

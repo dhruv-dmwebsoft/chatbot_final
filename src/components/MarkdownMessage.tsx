@@ -11,7 +11,7 @@ interface MarkdownMessageProps {
 
 export default function MarkdownMessage({ content }: MarkdownMessageProps) {
   return (
-    <div className="text-[16px] leading-[1.6] px-4 py-2.5 overflow-hidden min-w-0 max-w-full break-words" style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}>
+    <div className="text-[14px] sm:text-[16px] leading-[1.6] px-4 py-2.5 overflow-hidden min-w-0 max-w-full break-words" style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -28,7 +28,7 @@ export default function MarkdownMessage({ content }: MarkdownMessageProps) {
             if (!className && !codeString.includes('\n')) {
               return (
                 <code
-                  className="px-1.5 py-0.5 bg-[var(--bg-tertiary)] text-[var(--accent-primary)] rounded text-[13px] font-mono"
+                  className="px-1.5 py-0.5 bg-[var(--bg-tertiary)] text-[var(--accent-primary)] rounded text-[12px] sm:text-[13px] font-mono"
                   {...props}
                 >
                   {children}
@@ -43,16 +43,16 @@ export default function MarkdownMessage({ content }: MarkdownMessageProps) {
             return <strong className="font-bold text-text-primary">{children}</strong>;
           },
           h1({ children }) {
-            return <h1 className="text-2xl font-bold text-text-primary mt-6 mb-3">{children}</h1>;
+            return <h1 className="text-xl sm:text-2xl font-bold text-text-primary mt-6 mb-3">{children}</h1>;
           },
           h2({ children }) {
-            return <h2 className="text-xl font-bold text-text-primary mt-5 mb-2">{children}</h2>;
+            return <h2 className="text-lg sm:text-xl font-bold text-text-primary mt-5 mb-2">{children}</h2>;
           },
           h3({ children }) {
-            return <h3 className="text-base font-semibold text-text-primary mt-4 mb-2">{children}</h3>;
+            return <h3 className="text-sm sm:text-base font-semibold text-text-primary mt-4 mb-2">{children}</h3>;
           },
           p({ children }) {
-            return <p className="text-base leading-relaxed text-text-primary mb-3 last:mb-0 max-w-full" style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}>{children}</p>;
+            return <p className="text-[14px] sm:text-base leading-relaxed text-text-primary mb-3 last:mb-0 max-w-full" style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}>{children}</p>;
           },
           ul({ children }) {
             return <ul className="list-disc pl-5 text-text-primary mb-3 space-y-1.5">{children}</ul>;
@@ -61,7 +61,7 @@ export default function MarkdownMessage({ content }: MarkdownMessageProps) {
             return <ol className="list-decimal pl-5 text-text-primary mb-3 space-y-1.5">{children}</ol>;
           },
           li({ children }) {
-            return <li className="text-base leading-relaxed">{children}</li>;
+            return <li className="text-[14px] sm:text-base leading-relaxed">{children}</li>;
           },
           a({ href, children }) {
             return (

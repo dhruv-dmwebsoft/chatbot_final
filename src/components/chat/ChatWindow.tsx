@@ -18,7 +18,7 @@ function getDefaultProviderModel(): { provider: Provider; model: string } {
   return { provider: first, model: models[0] || '' };
 }
 
-export default function ChatWindow() {
+export default function ChatWindow({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
   const { activeConversation, messages, isStreamingActive, streamingMessage, sendMessage, stopStreaming, startNewConversation } =
     useChat();
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -147,15 +147,20 @@ export default function ChatWindow() {
   return (
     <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
       {/* Header */}
-      <div className="h-14 border-b border-[var(--border-color)] bg-bg-secondary flex items-center px-6 justify-between">
-        {activeConversation ? (
-          <h2 className="font-medium text-text-primary truncate max-w-md">
-            {activeConversation.title}
-          </h2>
-        ) : (
-          <h2 className="font-medium text-text-primary">New Chat</h2>
+      <div className="min-h-14 flex-wrap max-[345px]:flex-nowrap border-b border-[var(--border-color)] bg-bg-secondary flex items-center justify-between px-3 sm:px-6 gap-3 max-[345px]:gap-0 py-2">
+        {onOpenSidebar && (
+          <button
+            onClick={onOpenSidebar}
+            className="md:hidden p-1.5 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-tertiary transition-colors shrink-0"
+            title="Open menu"
+            aria-label="Open conversation menu"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
         )}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 md:ml-auto">
           <ModelSelector
             selectedProvider={provider}
             selectedModel={model}
@@ -171,24 +176,24 @@ export default function ChatWindow() {
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto overflow-x-hidden pb-4 flex flex-col relative"
       >
-        <div className={`w-[80%] max-w-3xl mx-auto flex flex-col ${messages.length === 0 ? 'flex-1 justify-center' : ''}`}>
+        <div className={`w-full sm:w-[80%] max-w-3xl mx-auto px-3 sm:px-0 flex flex-col ${messages.length === 0 ? 'flex-1 justify-center' : ''}`}>
         {!mounted ? (
           <div className="flex flex-col items-center justify-center text-center py-20">
-            <div className="text-5xl mb-4">💬</div>
-            <h3 className="text-lg font-medium text-text-primary mb-2">
+            <div className="text-4xl sm:text-5xl mb-4">💬</div>
+            <h3 className="text-base sm:text-lg font-medium text-text-primary mb-2">
               Start a Conversation
             </h3>
-            <p className="text-sm text-text-secondary">
+            <p className="text-xs sm:text-sm text-text-secondary">
               Type a message below to begin chatting
             </p>
           </div>
         ) : !hasKeys ? (
           <div className="flex flex-col items-center justify-center text-center py-20">
-            <div className="text-5xl mb-4">🔑</div>
-            <h3 className="text-lg font-medium text-text-primary mb-2">
+            <div className="text-4xl sm:text-5xl mb-4">🔑</div>
+            <h3 className="text-base sm:text-lg font-medium text-text-primary mb-2">
               No API Keys Configured
             </h3>
-            <p className="text-sm text-text-secondary max-w-md">
+            <p className="text-xs sm:text-sm text-text-secondary max-w-md">
               Add your API keys in the{' '}
               <a href="/settings" className="text-text-primary underline">
                 Settings
@@ -198,11 +203,11 @@ export default function ChatWindow() {
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center py-20">
-            <div className="text-5xl mb-4">💬</div>
-            <h3 className="text-lg font-medium text-text-primary mb-2">
+            <div className="text-4xl sm:text-5xl mb-4">💬</div>
+            <h3 className="text-base sm:text-lg font-medium text-text-primary mb-2">
               Start a Conversation
             </h3>
-            <p className="text-sm text-text-secondary">
+            <p className="text-xs sm:text-sm text-text-secondary">
               Type a message below to begin chatting with{' '}
               {activeConversation?.model || 'an AI model'}
             </p>

@@ -87,7 +87,7 @@ export default function ApiKeyList({
           return (
             <div
               key={key.id}
-              className="flex items-center gap-4 p-4 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl"
+              className="flex flex-wrap items-center gap-3 p-4 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl"
             >
               {/* Provider icon */}
               <div

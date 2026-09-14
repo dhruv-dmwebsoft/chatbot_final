@@ -111,7 +111,7 @@ export default function MessageNavBar({
   return (
     <div
       ref={navRef}
-      className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center pointer-events-none"
+      className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex-col items-center pointer-events-none hidden md:flex"
     >
       <div className="relative flex flex-col items-center gap-[6px] pointer-events-auto">
         {userMessages.map((msg, i) => {

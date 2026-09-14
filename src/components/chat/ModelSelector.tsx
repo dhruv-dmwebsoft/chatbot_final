@@ -47,7 +47,7 @@ export default function ModelSelector({
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-row items-center gap-1.5 sm:gap-3 min-w-0">
       {/* Provider dropdown */}
       <select
         value={selectedProvider}
@@ -57,7 +57,7 @@ export default function ModelSelector({
           const providerModels = getProviderModels(provider);
           if (providerModels.length > 0) onModelChange(providerModels[0]);
         }}
-        className="px-3 py-1.5 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary"
+        className="px-2 py-1.5 sm:px-3 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary truncate"
       >
         {providers.map((id) => {
           const info = getProviderInfo(id);
@@ -73,7 +73,7 @@ export default function ModelSelector({
       <select
         value={selectedModel}
         onChange={(e) => onModelChange(e.target.value)}
-        className="px-3 py-1.5 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary"
+        className="px-2 py-1.5 sm:px-3 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary truncate"
       >
         {models.map((model) => (
           <option key={model} value={model}>

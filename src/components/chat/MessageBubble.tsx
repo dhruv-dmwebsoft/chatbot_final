@@ -92,7 +92,7 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
       aria-hidden
       className="fixed top-0 left-0 overflow-hidden pointer-events-none invisible"
       style={{
-        fontSize: '16px',
+        fontSize: '14px',
         lineHeight: '1.6',
         padding: '0',
         border: 'none',
@@ -111,7 +111,7 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
         {heightMeasureDiv}
         <div className={`flex ${isUser ? 'justify-end pr-4' : 'justify-start'} mb-3`}>
         <div className={`flex flex-col min-w-0 ${isUser ? 'items-end flex-1' : 'items-start'}`}>
-          <div className={`rounded-2xl text-[16px] leading-[1.6] overflow-hidden ${
+          <div className={`rounded-2xl text-[14px] sm:text-[16px] leading-[1.6] overflow-hidden ${
             isUser
               ? 'bg-[var(--user-bubble)] text-text-primary max-w-[80%] px-4 py-2.5 flex'
               : 'text-text-primary'
@@ -140,7 +140,7 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
                 }
                 if (e.key === 'Escape') handleEditCancel();
               }}
-              className="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-[16px] leading-[1.6] text-text-primary p-0 textarea-auto"
+              className="flex-1 min-w-0 bg-transparent border-none outline-none resize-none text-[14px] sm:text-[16px] leading-[1.6] text-text-primary p-0 textarea-auto"
               rows={1}
             />
           </div>
@@ -179,7 +179,7 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
       <div className={`flex flex-col min-w-0 ${isUser ? 'items-end flex-1' : 'items-start'}`}>
         {/* Message bubble */}
         <div
-          className={`rounded-2xl text-[16px] leading-[1.6] break-words ${
+          className={`rounded-2xl text-[14px] sm:text-[16px] leading-[1.6] break-words ${
             isUser
               ? 'bg-[var(--user-bubble)] text-text-primary max-w-[80%] px-4 py-2.5'
               : 'text-text-primary max-w-full min-w-0 overflow-hidden'
