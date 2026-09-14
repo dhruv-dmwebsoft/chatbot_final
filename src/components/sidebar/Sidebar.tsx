@@ -22,6 +22,8 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
     deleteConv,
     searchConversations,
     refreshConversations,
+    renamingConvId,
+    renameOldTitle,
   } = useChat();
 
   const [filteredConversations, setFilteredConversations] = useState<Conversation[] | null>(null);
@@ -189,7 +191,6 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                     : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
                 }`}
               >
-                <span className="text-xs font-bold text-text-muted bg-bg-tertiary px-1.5 py-0.5 rounded">AI</span>
                 {isEditing ? (
                   <input
                     autoFocus
@@ -218,9 +219,15 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                     className="flex-1 bg-transparent border-none outline-none text-sm text-text-primary truncate"
                   />
                 ) : (
-                  <span className="flex-1 truncate text-sm">{conv.title}</span>
+                  <span className="flex-1 min-w-0 truncate text-sm transition-[max-width] duration-200 group-hover:max-w-[calc(100%-60px)]">
+                    {renamingConvId === conv.id ? (
+                      <TypingText oldText={renameOldTitle || ''} newText={conv.title} />
+                    ) : (
+                      conv.title
+                    )}
+                  </span>
                 )}
-                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all">
+                <div className="flex items-center gap-0.5 w-0 group-hover:w-auto overflow-hidden transition-all duration-200">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -377,5 +384,58 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
       )}
     </div>
     </>
+  );
+}
+
+/** Animates backspacing old text then typing new text character-by-character. */
+function TypingText({ oldText, newText }: { oldText: string; newText: string }) {
+  const [phase, setPhase] = useState<'backspace' | 'type'>('backspace');
+  const [displayed, setDisplayed] = useState(oldText);
+
+  useEffect(() => {
+    if (!oldText && !newText) return;
+
+    // Phase 1: Backspace the old text
+    if (phase === 'backspace') {
+      let len = oldText.length;
+      setDisplayed(oldText);
+      if (len === 0) {
+        setPhase('type');
+        return;
+      }
+      const interval = setInterval(() => {
+        len--;
+        setDisplayed(oldText.slice(0, len));
+        if (len <= 0) {
+          clearInterval(interval);
+          setPhase('type');
+        }
+      }, 30);
+      return () => clearInterval(interval);
+    }
+
+    // Phase 2: Type the new text
+    if (phase === 'type') {
+      let i = 0;
+      setDisplayed('');
+      const interval = setInterval(() => {
+        i++;
+        setDisplayed(newText.slice(0, i));
+        if (i >= newText.length) clearInterval(interval);
+      }, 40);
+      return () => clearInterval(interval);
+    }
+  }, [oldText, newText, phase]);
+
+  const isTyping = (phase === 'backspace' && displayed.length > 0) ||
+    (phase === 'type' && displayed.length < newText.length);
+
+  return (
+    <span>
+      {displayed}
+      {isTyping && (
+        <span className="inline-block w-[2px] h-[1em] bg-text-primary ml-[1px] align-text-bottom animate-pulse" />
+      )}
+    </span>
   );
 }

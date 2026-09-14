@@ -11,6 +11,7 @@ import {
   searchMessages,
   updateConversation,
 } from '@/lib/db';
+import { TITLE_GENERATION_PROMPT } from '@/lib/systemPrompt';
 
 interface ChatContextType {
   conversations: Conversation[];
@@ -22,6 +23,10 @@ interface ChatContextType {
   /** The assistant reply currently being streamed, or null when idle.
    *  Rendered directly by the UI so switching away and back never loses the live stream. */
   streamingMessage: Message | null;
+  /** The conversation ID currently being auto-renamed (for typing animation), or null */
+  renamingConvId: string | null;
+  /** The old title being backspaced during rename animation */
+  renameOldTitle: string | null;
   setActiveConversation: (conv: Conversation | null) => void;
   startNewConversation: (provider: Provider, model: string) => Promise<Conversation>;
   sendMessage: (content: string, images?: string[], providerOverride?: Provider, modelOverride?: string) => Promise<void>;
@@ -46,6 +51,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // by the UI (ChatWindow) so it updates live regardless of which conversation
   // the user is currently viewing. Never merged into `messages` until it's saved.
   const [streamingMessage, setStreamingMessage] = useState<Message | null>(null);
+  const [renamingConvId, setRenamingConvId] = useState<string | null>(null);
+  const [renameOldTitle, setRenameOldTitle] = useState<string | null>(null);
 
   // Keep ref in sync with state
   useEffect(() => {
@@ -172,142 +179,180 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setStreamingMessage({ ...assistantMsg });
 
       // Only touch `messages` if the user is still viewing this conversation.
-      // Guards against appending to another conversation's view, and dedupes
-      // in case a re-fetch already loaded the same message id.
       const appendIfOnConv = (msg: Message) => {
         if (activeConversationRef.current?.id === streamConversationId) {
           setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
         }
       };
 
-      try {
-        console.log('Sending chat request:', {
-          provider: activeProvider,
-          model: activeModel,
-          baseUrl: keyRecord.baseUrl,
-          messageCount: allMessages.length,
-        });
-        const response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider: activeProvider,
-            apiKey: keyRecord.apiKey,
-            baseUrl: keyRecord.baseUrl,
-            model: activeModel,
-            messages: allMessages,
-            stream: true,
-          }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || 'Chat request failed');
-        }
-
-        // Read streaming response — robust SSE parser
-        const reader = response.body!.getReader();
-        const decoder = new TextDecoder();
-
-        let streamDone = false;
-        let buffer = '';
-        while (!streamDone) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop()!; // keep incomplete last line in buffer
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const data = trimmed.slice(5).trim();
-            if (data === '[DONE]') {
-              streamDone = true;
-              break;
-            }
-            try {
-              const parsed = JSON.parse(data);
-              const delta = parsed.choices?.[0]?.delta || {};
-              const token = delta.content || '';
-              if (token) {
-                assistantContent += token;
-                // Update the single streaming bubble. Safe to set even when the
-                // user is viewing another conversation — the bubble is only
-                // rendered when its conversation is active again.
-                setStreamingMessage((m) => (m ? { ...m, content: assistantContent } : m));
-              }
-            } catch {
-              // Unparseable SSE line — log instead of silently discarding
-              console.warn('[SSE] skipped unparseable:', data.slice(0, 120));
-            }
-          }
-        }
-
-        // Save assistant message to IndexedDB (always, even if user switched)
-        const finalAssistantMsg: Message = {
-          ...assistantMsg,
-          content: assistantContent,
+      // ── Immediately show the user's prompt as the chat name ──
+      const isFirstMessage = activeConversation.title === 'New Chat';
+      const promptTitle = content.slice(0, 50) + (content.length > 50 ? '...' : '');
+      if (isFirstMessage) {
+        const promptUpdated = {
+          ...activeConversation,
+          title: promptTitle,
+          updatedAt: new Date().toISOString(),
         };
-        await addMessage(finalAssistantMsg);
-        // Remove the streaming bubble and show the persisted message in the UI
-        setStreamingMessage(null);
-        appendIfOnConv(finalAssistantMsg);
-
-        // Update conversation title from first user message (only if still active)
-        if (
-          activeConversationRef.current?.id === streamConversationId &&
-          activeConversation.title === 'New Chat'
-        ) {
-          const updated = {
-            ...activeConversation,
-            title: content.slice(0, 50) + (content.length > 50 ? '...' : ''),
-            updatedAt: new Date().toISOString(),
-          };
-          await updateConversation(updated);
-          setActiveConversation(updated);
-          await refreshConversations();
-        }
-      } catch (error: any) {
-        if (error.name === 'AbortError') {
-          // User stopped streaming — save whatever content we have to IndexedDB
-          if (assistantContent) {
-            const partialMsg: Message = {
-              ...assistantMsg,
-              content: assistantContent,
-            };
-            await addMessage(partialMsg);
-            setStreamingMessage(null);
-            appendIfOnConv(partialMsg);
-          } else {
-            // No content received yet — just drop the empty streaming bubble
-            setStreamingMessage(null);
-          }
-        } else {
-          console.error('Chat send error:', error);
-          // Save error to IndexedDB so it persists
-          const errorMsg: Message = {
-            id: crypto.randomUUID(),
-            conversationId: streamConversationId,
-            role: 'assistant',
-            content: `Error: ${error.message}`,
-            timestamp: new Date().toISOString(),
-          };
-          await addMessage(errorMsg);
-          setStreamingMessage(null);
-          // Only show error in UI if still on same conversation
-          appendIfOnConv(errorMsg);
-        }
-      } finally {
-        abortControllerRef.current = null;
-        // Only clear if this stream is still the current one (handles concurrent streams)
-        if (streamingConvIdRef.current === streamConversationId) {
-          streamingConvIdRef.current = null;
-        }
-        setLoading(false);
+        await updateConversation(promptUpdated);
+        setActiveConversation(promptUpdated);
+        await refreshConversations();
       }
+
+      // ── Fire BOTH requests in parallel (async) ──
+      // 1) Main response stream  2) Title generation (first message only)
+      const mainResponsePromise = (async () => {
+        try {
+          console.log('Sending chat request:', {
+            provider: activeProvider,
+            model: activeModel,
+            baseUrl: keyRecord.baseUrl,
+            messageCount: allMessages.length,
+          });
+          const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider: activeProvider,
+              apiKey: keyRecord.apiKey,
+              baseUrl: keyRecord.baseUrl,
+              model: activeModel,
+              messages: allMessages,
+              stream: true,
+            }),
+            signal: controller.signal,
+          });
+
+          if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Chat request failed');
+          }
+
+          // Read streaming response — robust SSE parser
+          const reader = response.body!.getReader();
+          const decoder = new TextDecoder();
+
+          let streamDone = false;
+          let buffer = '';
+          while (!streamDone) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop()!;
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const data = trimmed.slice(5).trim();
+              if (data === '[DONE]') {
+                streamDone = true;
+                break;
+              }
+              try {
+                const parsed = JSON.parse(data);
+                const delta = parsed.choices?.[0]?.delta || {};
+                const token = delta.content || '';
+                if (token) {
+                  assistantContent += token;
+                  setStreamingMessage((m) => (m ? { ...m, content: assistantContent } : m));
+                }
+              } catch {
+                console.warn('[SSE] skipped unparseable:', data.slice(0, 120));
+              }
+            }
+          }
+
+          // Save assistant message to IndexedDB
+          const finalAssistantMsg: Message = {
+            ...assistantMsg,
+            content: assistantContent,
+          };
+          await addMessage(finalAssistantMsg);
+          setStreamingMessage(null);
+          appendIfOnConv(finalAssistantMsg);
+        } catch (error: any) {
+          if (error.name === 'AbortError') {
+            if (assistantContent) {
+              const partialMsg: Message = {
+                ...assistantMsg,
+                content: assistantContent,
+              };
+              await addMessage(partialMsg);
+              setStreamingMessage(null);
+              appendIfOnConv(partialMsg);
+            } else {
+              setStreamingMessage(null);
+            }
+          } else {
+            console.error('Chat send error:', error);
+            const errorMsg: Message = {
+              id: crypto.randomUUID(),
+              conversationId: streamConversationId,
+              role: 'assistant',
+              content: `Error: ${error.message}`,
+              timestamp: new Date().toISOString(),
+            };
+            await addMessage(errorMsg);
+            setStreamingMessage(null);
+            appendIfOnConv(errorMsg);
+          }
+        }
+      })();
+
+      // ── Title generation (fires at the same time as main response) ──
+      const titlePromise = isFirstMessage
+        ? fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              provider: activeProvider,
+              apiKey: keyRecord.apiKey,
+              baseUrl: keyRecord.baseUrl,
+              model: activeModel,
+              messages: [
+                { role: 'system', content: TITLE_GENERATION_PROMPT },
+                { role: 'user', content },
+              ],
+              stream: false,
+            }),
+          })
+            .then(async (titleResponse) => {
+              if (titleResponse.ok) {
+                const titleData = await titleResponse.json();
+                const generatedTitle = (titleData.choices?.[0]?.message?.content || '').trim().slice(0, 50);
+                if (generatedTitle && activeConversationRef.current?.id === streamConversationId) {
+                  setRenamingConvId(streamConversationId);
+                  setRenameOldTitle(promptTitle);
+                  const updated = {
+                    ...activeConversation,
+                    title: generatedTitle,
+                    updatedAt: new Date().toISOString(),
+                  };
+                  await updateConversation(updated);
+                  setActiveConversation(updated);
+                  await refreshConversations();
+                  const backspaceTime = promptTitle.length * 30;
+                  const typeTime = generatedTitle.length * 40;
+                  setTimeout(() => setRenamingConvId(null), backspaceTime + typeTime + 300);
+                }
+              }
+            })
+            .catch((err) => {
+              console.warn('Title generation failed:', err);
+            })
+        : Promise.resolve();
+
+      // Wait for both to complete (main response is priority, title can finish anytime)
+      await Promise.all([mainResponsePromise, titlePromise]);
+
+      // Cleanup
+      abortControllerRef.current = null;
+      if (streamingConvIdRef.current === streamConversationId) {
+        streamingConvIdRef.current = null;
+      }
+      setLoading(false);
     },
     [activeConversation]
   );
@@ -343,6 +388,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         loading,
         isStreamingActive,
         streamingMessage,
+        renamingConvId,
+        renameOldTitle,
         setActiveConversation,
         startNewConversation,
         sendMessage,
