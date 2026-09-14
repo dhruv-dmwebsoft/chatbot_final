@@ -10,19 +10,28 @@ interface ChatInputProps {
 
 const MAX_IMAGES = 5;
 const MAX_IMAGE_SIZE_MB = 5;
+// Textarea grows up to 7 rendered lines, then a scrollbar appears.
+// 16px font * 1.6 line-height = 25.6px per line, + 24px vertical padding (py-3).
+const TEXTAREA_LINE_HEIGHT = 25.6;
+const TEXTAREA_V_PADDING = 24;
+const MAX_GROW_HEIGHT = 7 * TEXTAREA_LINE_HEIGHT + TEXTAREA_V_PADDING;
 
 export default function ChatInput({ onSend, onStop, loading }: ChatInputProps) {
   const [message, setMessage] = useState('');
   const [images, setImages] = useState<string[]>([]);
+  const [showScroll, setShowScroll] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height =
-        Math.min(textareaRef.current.scrollHeight, 200) + 'px';
-    }
+    const ta = textareaRef.current;
+    if (!ta) return;
+    // Reset to 'auto' so scrollHeight reports the full content height,
+    // then grow up to 7 lines and cap there.
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, MAX_GROW_HEIGHT) + 'px';
+    // Scrollbar only when content exceeds 7 lines.
+    setShowScroll(ta.scrollHeight > MAX_GROW_HEIGHT);
   }, [message]);
 
   const handleFileSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,9 +151,9 @@ export default function ChatInput({ onSend, onStop, loading }: ChatInputProps) {
             onKeyDown={handleKeyDown}
             placeholder="Type a message..."
             rows={1}
-            className="flex-1 px-4 py-3 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl text-[16px] leading-[1.6] text-text-primary
-              placeholder:text-text-muted resize-none overflow-y-auto"
-            style={{ maxHeight: '256px' }}
+            className={`flex-1 px-4 py-3 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl text-[16px] leading-[1.6] text-text-primary
+              placeholder:text-text-muted resize-none ${showScroll ? 'overflow-y-auto' : 'overflow-y-hidden'}`}
+            style={{ maxHeight: `${MAX_GROW_HEIGHT}px` }}
           />
           {loading ? (
             <button
