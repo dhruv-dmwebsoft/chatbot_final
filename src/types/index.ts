@@ -20,6 +20,9 @@ export interface ApiKeyRecord {
   apiKey: string;
   baseUrl?: string;
   models: string[];
+  /** When true (default), testing the key auto-appends all models the API reports.
+   *  When false, only the models the user entered are kept. */
+  autoSearchModels?: boolean;
   icon: string;
   color: string;
   status: 'untested' | 'valid' | 'invalid';

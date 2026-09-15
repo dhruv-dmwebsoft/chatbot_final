@@ -29,6 +29,9 @@ export default function ApiKeyForm({
   const [modelsText, setModelsText] = useState(
     editRecord?.models?.join('\n') || ''
   );
+  const [autoSearchModels, setAutoSearchModels] = useState(
+    editRecord?.autoSearchModels ?? false
+  );
   const [icon, setIcon] = useState(editRecord?.icon || '🔧');
   const [color, setColor] = useState(editRecord?.color || '#6b7280');
   const [showKey, setShowKey] = useState(false);
@@ -67,6 +70,7 @@ export default function ApiKeyForm({
     setApiKey('');
     setBaseUrl('');
     setModelsText('');
+    setAutoSearchModels(false);
     setIcon('🔧');
     setColor('#6b7280');
   };
@@ -88,6 +92,7 @@ export default function ApiKeyForm({
       apiKey: apiKey.trim(),
       baseUrl: baseUrl.trim() || undefined,
       models,
+      autoSearchModels,
       icon,
       color,
       status: editRecord?.status || 'untested',
@@ -109,6 +114,7 @@ export default function ApiKeyForm({
     setApiKey('');
     setBaseUrl('');
     setModelsText('');
+    setAutoSearchModels(false);
     setIcon('🔧');
     setColor('#6b7280');
   };
@@ -195,8 +201,13 @@ export default function ApiKeyForm({
                 {providerName || 'New Provider'}
               </div>
               <div className="text-xs text-text-muted">
-                {isCustom ? 'Custom provider' : selectedKnown?.id}
+                {isCustom ? 'Custom' : selectedKnown?.name}
               </div>
+              {baseUrl && (
+                <div className="text-xs text-text-muted truncate max-w-[200px]">
+                  {baseUrl}
+                </div>
+              )}
             </div>
           </div>
 
@@ -308,6 +319,41 @@ export default function ApiKeyForm({
                 Enter the model IDs this provider supports. You can add more later by editing this key.
               </p>
             )}
+          </div>
+
+          {/* Auto-search remaining models toggle */}
+          <div>
+            <label className="flex items-center gap-3 cursor-pointer select-none py-1" htmlFor="autoSearchModels">
+              <button
+                id="autoSearchModels"
+                type="button"
+                role="switch"
+                aria-checked={autoSearchModels}
+                onClick={() => setAutoSearchModels(!autoSearchModels)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-accent-primary ${
+                  autoSearchModels ? 'bg-accent-primary' : 'bg-bg-tertiary border border-[var(--border-color-light)]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full shadow-sm transition-transform ${
+                    autoSearchModels ? 'translate-x-[18px]' : 'translate-x-[2px]'
+                  }`}
+                  style={{
+                    backgroundColor: autoSearchModels
+                      ? 'var(--accent-text)'
+                      : 'var(--toggle-knob)',
+                  }}
+                />
+              </button>
+              <span className="flex-1">
+                <span className="block text-sm font-medium text-text-secondary">
+                  Auto search remaining models
+                </span>
+                <span className="block text-xs text-text-muted">
+                  When ON, the rest of the model names are added automatically after testing the API key. When OFF, only the models you entered above are kept.
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Icon & Color (custom providers only) */}

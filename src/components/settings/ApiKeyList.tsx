@@ -33,8 +33,9 @@ export default function ApiKeyList({
       });
       const data = await response.json();
       updateApiKeyStatus(key.id, data.status);
-      // Merge API-returned models with user-entered models (don't replace)
-      if (data.models && data.models.length > 0) {
+      // Merge API-returned models with user-entered models (don't replace) —
+      // only when the key has "auto search remaining models" enabled.
+      if (key.autoSearchModels !== false && data.models && data.models.length > 0) {
         const existing = getApiKeyById(key.id);
         if (existing) {
           const userModels = Array.isArray(existing.models) ? existing.models : [];
