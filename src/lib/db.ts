@@ -53,10 +53,13 @@ export async function getConversation(
 export async function getAllConversations(): Promise<Conversation[]> {
   const db = await getDB();
   const all = await db.getAll('conversations');
-  return all.sort(
-    (a, b) =>
-      new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-  );
+  return all.sort((a, b) => {
+    // Pinned conversations first
+    if (a.pinned && !b.pinned) return -1;
+    if (!a.pinned && b.pinned) return 1;
+    // Then by updatedAt descending
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
 }
 
 export async function updateConversation(

@@ -32,6 +32,7 @@ export interface Conversation {
   title: string;
   provider: Provider;
   model: string;
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
 }

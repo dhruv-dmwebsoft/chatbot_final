@@ -33,6 +33,8 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [contextMenuConvId, setContextMenuConvId] = useState<string | null>(null);
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const handleSearch = useCallback(
@@ -47,7 +49,148 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
     [searchConversations]
   );
 
-  const displayConversations = filteredConversations ?? conversations;
+  const handlePin = useCallback(
+    async (conv: Conversation) => {
+      const updated = { ...conv, pinned: !conv.pinned, updatedAt: new Date().toISOString() };
+      await updateConversation(updated);
+      await refreshConversations();
+      if (activeConversation?.id === conv.id) setActiveConversation(updated);
+    },
+    [activeConversation, refreshConversations, setActiveConversation]
+  );
+
+  const displayConversations = (filteredConversations ?? conversations).slice().sort((a, b) => {
+    // Pinned conversations first
+    if (a.pinned && !b.pinned) return -1;
+    if (!a.pinned && b.pinned) return 1;
+    // Then by updatedAt descending
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+
+  const pinnedConversations = displayConversations.filter((c) => c.pinned);
+  const recentConversations = displayConversations.filter((c) => !c.pinned);
+
+  const renderConversationRow = (conv: Conversation) => {
+    const isActive = activeConversation?.id === conv.id;
+    const isEditing = editingId === conv.id;
+    return (
+      <div
+        key={conv.id}
+        onClick={() => { if (!isEditing) { setActiveConversation(conv); onClose?.(); } }}
+        onContextMenu={(e) => {
+          // Only show the custom context menu on mobile (<768px). On desktop
+          // the pin/rename/delete hover actions replace it, so keep the native menu.
+          if (!window.matchMedia('(max-width: 767px)').matches) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setContextMenuConvId(conv.id);
+          setContextMenuPos({ x: e.clientX, y: e.clientY });
+        }}
+        className={`group flex items-center gap-2 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+          isActive
+            ? 'bg-bg-tertiary text-text-primary'
+            : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
+        }`}
+      >
+        {isEditing ? (
+          <input
+            autoFocus
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key === 'Enter' && editTitle.trim()) {
+                const updated = { ...conv, title: editTitle.trim(), updatedAt: new Date().toISOString() };
+                await updateConversation(updated);
+                await refreshConversations();
+                if (activeConversation?.id === conv.id) setActiveConversation(updated);
+                setEditingId(null);
+              }
+              if (e.key === 'Escape') setEditingId(null);
+            }}
+            onBlur={async () => {
+              if (editTitle.trim() && editTitle.trim() !== conv.title) {
+                const updated = { ...conv, title: editTitle.trim(), updatedAt: new Date().toISOString() };
+                await updateConversation(updated);
+                await refreshConversations();
+                if (activeConversation?.id === conv.id) setActiveConversation(updated);
+              }
+              setEditingId(null);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="flex-1 bg-transparent border-none outline-none text-sm text-text-primary truncate"
+          />
+        ) : (
+          <span className={`flex-1 min-w-0 truncate text-sm transition-[max-width] duration-200 ${
+            conv.pinned
+              ? 'md:group-hover:max-w-[calc(100%-72px)]'
+              : 'md:group-hover:max-w-[calc(100%-60px)]'
+          }`}>
+            {renamingConvId === conv.id ? (
+              <TypingText oldText={renameOldTitle || ''} newText={conv.title} />
+            ) : (
+              conv.title
+            )}
+          </span>
+        )}
+        {conv.pinned && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handlePin(conv);
+            }}
+            className="shrink-0 p-0.5 text-accent-primary hover:text-accent-hover transition-colors"
+            title="Unpin"
+            aria-label="Unpin chat"
+          >
+            <svg className="w-3.5 h-3.5 rotate-45" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+            </svg>
+          </button>
+        )}
+        <div className="hidden md:flex items-center gap-0.5 w-0 md:group-hover:w-auto overflow-hidden transition-all duration-200">
+          {!conv.pinned && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handlePin(conv);
+              }}
+              className="p-1 text-text-muted hover:text-text-primary transition-colors"
+              title="Pin"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+              </svg>
+            </button>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingId(conv.id);
+              setEditTitle(conv.title);
+            }}
+            className="p-1 text-text-muted hover:text-text-primary transition-colors"
+            title="Rename"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleteConfirmId(conv.id);
+            }}
+            className="p-1 text-text-muted hover:text-red-400 transition-colors"
+            title="Delete"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   // Open search modal and focus input
   const openSearchModal = () => {
@@ -177,86 +320,23 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
               : 'No conversations yet'}
           </p>
         ) : (
-          displayConversations.map((conv) => {
-            const providerInfo = getProviderInfo(conv.provider);
-            const isActive = activeConversation?.id === conv.id;
-            const isEditing = editingId === conv.id;
-            return (
-              <div
-                key={conv.id}
-                onClick={() => { if (!isEditing) { setActiveConversation(conv); onClose?.(); } }}
-                className={`group flex items-center gap-2 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
-                  isActive
-                    ? 'bg-bg-tertiary text-text-primary'
-                    : 'text-text-secondary hover:bg-bg-tertiary/50 hover:text-text-primary'
-                }`}
-              >
-                {isEditing ? (
-                  <input
-                    autoFocus
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    onKeyDown={async (e) => {
-                      if (e.key === 'Enter' && editTitle.trim()) {
-                        const updated = { ...conv, title: editTitle.trim(), updatedAt: new Date().toISOString() };
-                        await updateConversation(updated);
-                        await refreshConversations();
-                        if (activeConversation?.id === conv.id) setActiveConversation(updated);
-                        setEditingId(null);
-                      }
-                      if (e.key === 'Escape') setEditingId(null);
-                    }}
-                    onBlur={async () => {
-                      if (editTitle.trim() && editTitle.trim() !== conv.title) {
-                        const updated = { ...conv, title: editTitle.trim(), updatedAt: new Date().toISOString() };
-                        await updateConversation(updated);
-                        await refreshConversations();
-                        if (activeConversation?.id === conv.id) setActiveConversation(updated);
-                      }
-                      setEditingId(null);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="flex-1 bg-transparent border-none outline-none text-sm text-text-primary truncate"
-                  />
-                ) : (
-                  <span className="flex-1 min-w-0 truncate text-sm transition-[max-width] duration-200 group-hover:max-w-[calc(100%-60px)]">
-                    {renamingConvId === conv.id ? (
-                      <TypingText oldText={renameOldTitle || ''} newText={conv.title} />
-                    ) : (
-                      conv.title
-                    )}
-                  </span>
-                )}
-                <div className="flex items-center gap-0.5 w-0 group-hover:w-auto overflow-hidden transition-all duration-200">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditingId(conv.id);
-                      setEditTitle(conv.title);
-                    }}
-                    className="p-1 text-text-muted hover:text-text-primary transition-colors"
-                    title="Rename"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteConfirmId(conv.id);
-                    }}
-                    className="p-1 text-text-muted hover:text-red-400 transition-colors"
-                    title="Delete"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                  </button>
-                </div>
+          <>
+            {/* Pinned Chats section */}
+            {pinnedConversations.length > 0 && (
+              <div className="mb-1">
+                <p className="px-3 py-1.5 text-[10px] font-semibold text-text-muted uppercase tracking-wider">Pinned Chats</p>
+                {pinnedConversations.map((conv) => renderConversationRow(conv))}
               </div>
-            );
-          })
+            )}
+
+            {/* Recent Chats section */}
+            {recentConversations.length > 0 && (
+              <div>
+                <p className="px-3 py-1.5 text-[10px] font-semibold text-text-muted uppercase tracking-wider">Recent Chats</p>
+                {recentConversations.map((conv) => renderConversationRow(conv))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -281,6 +361,61 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           </a>
         </div>
       </div>
+
+      {/* Mobile context menu — shown on long-press / right-click */}
+      {contextMenuConvId && (
+        <div className="fixed inset-0 z-50" onClick={() => setContextMenuConvId(null)}>
+          <div
+            className="absolute z-50 w-40 bg-bg-secondary border border-[var(--border-color-light)] rounded-xl shadow-2xl py-1 overflow-hidden"
+            style={{ left: contextMenuPos.x, top: contextMenuPos.y }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => {
+                const conv = displayConversations.find((c) => c.id === contextMenuConvId);
+                if (conv) {
+                  handlePin(conv);
+                }
+                setContextMenuConvId(null);
+              }}
+              className="flex items-center gap-2 w-full px-3 py-2.5 text-sm text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+              </svg>
+              {displayConversations.find((c) => c.id === contextMenuConvId)?.pinned ? 'Unpin Chat' : 'Pin Chat'}
+            </button>
+            <button
+              onClick={() => {
+                const conv = displayConversations.find((c) => c.id === contextMenuConvId);
+                if (conv) {
+                  setEditingId(conv.id);
+                  setEditTitle(conv.title);
+                }
+                setContextMenuConvId(null);
+              }}
+              className="flex items-center gap-2 w-full px-3 py-2.5 text-sm text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              Rename
+            </button>
+            <button
+              onClick={() => {
+                setDeleteConfirmId(contextMenuConvId);
+                setContextMenuConvId(null);
+              }}
+              className="flex items-center gap-2 w-full px-3 py-2.5 text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Delete confirmation modal */}
       {deleteConfirmId && (
