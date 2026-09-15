@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(npx next *)",
+      "Bash(npm install *)",
+      "Bash(curl -s http://localhost:62987/settings)",
+      "Bash(stat -c '%y %n' /e/Dhruv/chatbot/src/contexts/ThemeContext.tsx 2>/dev/null; echo \"---\"; ls -la /e/Dhruv/chatbot/.next/static/chunks/app/settings/page.js 2>/dev/null)",
+      "Bash(curl -s http://localhost:63596/_next/static/chunks/app/settings/page.js)",
+      "Bash(grep -o \"chatbot_theme[^\\)]\\\\{0,40\\\\}\" /e/Dhruv/chatbot/.next/static/chunks/app/layout.js)"
+    ]
+  }
+}
