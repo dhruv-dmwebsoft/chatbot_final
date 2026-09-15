@@ -185,15 +185,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      // ── Push this conversation to the top of Recent Chats ──
+      // Resuming an old chat bumps updatedAt so it resurfaces at the top of the
+      // recent list; pinned chats stay pinned above it regardless.
+      const touchedConversation = {
+        ...activeConversation,
+        updatedAt: new Date().toISOString(),
+      };
+      await updateConversation(touchedConversation);
+      await refreshConversations();
+
       // ── Immediately show the user's prompt as the chat name ──
       const isFirstMessage = activeConversation.title === 'New Chat';
       const promptTitle = content.slice(0, 50) + (content.length > 50 ? '...' : '');
       if (isFirstMessage) {
-        const promptUpdated = {
-          ...activeConversation,
-          title: promptTitle,
-          updatedAt: new Date().toISOString(),
-        };
+        const promptUpdated = { ...touchedConversation, title: promptTitle };
         await updateConversation(promptUpdated);
         setActiveConversation(promptUpdated);
         await refreshConversations();
