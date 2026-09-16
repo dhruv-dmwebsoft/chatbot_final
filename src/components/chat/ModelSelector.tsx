@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Provider } from '@/types';
 import {
   getAvailableProviders,
@@ -13,6 +13,65 @@ interface ModelSelectorProps {
   selectedModel: string;
   onProviderChange: (provider: Provider) => void;
   onModelChange: (model: string) => void;
+}
+
+function CustomSelect({
+  value,
+  options,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
+  }, [open]);
+
+  const selected = options.find((o) => o.value === value);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onPointerDown={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        className="flex items-center gap-1.5 px-2 py-1.5 sm:px-3 bg-bg-secondary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary truncate max-w-[160px]"
+      >
+        <span className="truncate">{selected?.label || placeholder}</span>
+        <svg className={`w-3 h-3 shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-1 z-50 min-w-[160px] max-w-[240px] bg-bg-secondary border border-[var(--border-color-light)] rounded-xl shadow-lg overflow-hidden">
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => { onChange(opt.value); setOpen(false); }}
+              className={`w-full text-left px-3 py-2 text-sm transition-colors truncate ${
+                opt.value === value
+                  ? 'bg-white text-black font-medium'
+                  : 'text-text-primary hover:bg-white/10'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function ModelSelector({
@@ -35,7 +94,6 @@ export default function ModelSelector({
     }
   }, []);
 
-  const currentInfo = getProviderInfo(selectedProvider);
   const models = getProviderModels(selectedProvider);
 
   if (providers.length === 0) {
@@ -48,39 +106,26 @@ export default function ModelSelector({
 
   return (
     <div className="flex flex-row items-center gap-1.5 sm:gap-3 min-w-0">
-      {/* Provider dropdown */}
-      <select
+      <CustomSelect
         value={selectedProvider}
-        onChange={(e) => {
-          const provider = e.target.value as Provider;
+        options={providers.map((id) => {
+          const info = getProviderInfo(id);
+          return { value: id, label: info?.name || id };
+        })}
+        onChange={(val) => {
+          const provider = val as Provider;
           onProviderChange(provider);
           const providerModels = getProviderModels(provider);
           if (providerModels.length > 0) onModelChange(providerModels[0]);
         }}
-        className="px-2 py-1.5 sm:px-3 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary truncate"
-      >
-        {providers.map((id) => {
-          const info = getProviderInfo(id);
-          return (
-            <option key={id} value={id}>
-              {info?.icon || '🔧'} {info?.name || id}
-            </option>
-          );
-        })}
-      </select>
-
-      {/* Model dropdown */}
-      <select
+        placeholder="Provider"
+      />
+      <CustomSelect
         value={selectedModel}
-        onChange={(e) => onModelChange(e.target.value)}
-        className="px-2 py-1.5 sm:px-3 bg-bg-tertiary border border-[var(--border-color-light)] rounded-lg text-sm text-text-primary truncate"
-      >
-        {models.map((model) => (
-          <option key={model} value={model}>
-            {model}
-          </option>
-        ))}
-      </select>
+        options={models.map((m) => ({ value: m, label: m }))}
+        onChange={onModelChange}
+        placeholder="Model"
+      />
     </div>
   );
 }

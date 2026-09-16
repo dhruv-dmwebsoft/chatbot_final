@@ -1,0 +1,2 @@
+i want to create those both dropdown menu's corner rounded so its looks consistence and looks perfect and make highlighted in white color instead of sky blue.
+387 346 <346px see responsive.
