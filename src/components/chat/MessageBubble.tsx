@@ -168,6 +168,15 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
     );
   }
 
+  // Divider / model-change label — plain muted text, centered
+  if (message.role === 'divider') {
+    return (
+      <div className="flex justify-center my-3">
+        <span className="text-xs text-text-muted">{message.content}</span>
+      </div>
+    );
+  }
+
   return (
     <>
     {heightMeasureDiv}

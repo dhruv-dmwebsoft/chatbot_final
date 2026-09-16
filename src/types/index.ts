@@ -43,7 +43,7 @@ export interface Conversation {
 export interface Message {
   id: string;
   conversationId: string;
-  role: 'user' | 'assistant' | 'system';
+  role: 'user' | 'assistant' | 'system' | 'divider';
   content: string;
   images?: string[]; // base64 data URLs
   timestamp: string;

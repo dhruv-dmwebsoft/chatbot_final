@@ -110,7 +110,38 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (!conv) return;
       const activeConversation = conv;
 
-      // Save user message
+      // Get API key for the provider being used (override or conversation's)
+      const activeProvider = providerOverride || activeConversation.provider;
+      const activeModel = modelOverride || activeConversation.model;
+
+      // ── Insert model divider if needed (before user message so it renders above) ──
+      // Load existing messages to check context. The divider is persisted before the
+      // user message so its earlier timestamp places it above in both DB and state.
+      const existingMessages = await getMessages(activeConversation.id);
+      const isFirstMsgInConv = existingMessages.filter((m) => m.role === 'user').length === 0;
+      // Determine last-used model from the most recent divider in message history,
+      // NOT from activeConversation.model which is set at creation and never updated.
+      const lastDivider = existingMessages.filter((m) => m.role === 'divider').pop();
+      const lastUsedModel = lastDivider
+        ? lastDivider.content.replace('Start chat with ', '').replace('Switched to ', '')
+        : activeConversation.model;
+      const modelChanged = !isFirstMsgInConv && !!activeModel && activeModel !== lastUsedModel;
+
+      if (isFirstMsgInConv || modelChanged) {
+        const dividerMsg: Message = {
+          id: crypto.randomUUID(),
+          conversationId: activeConversation.id,
+          role: 'divider',
+          content: isFirstMsgInConv
+            ? `Start chat with ${activeModel}`
+            : `Switched to ${activeModel}`,
+          timestamp: new Date().toISOString(),
+        };
+        await addMessage(dividerMsg);
+        setMessages((prev) => [...prev, dividerMsg]);
+      }
+
+      // Save user message (after divider so its later timestamp places it below)
       const userMsg: Message = {
         id: crypto.randomUUID(),
         conversationId: activeConversation.id,
@@ -121,10 +152,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       };
       await addMessage(userMsg);
       setMessages((prev) => [...prev, userMsg]);
-
-      // Get API key for the provider being used (override or conversation's)
-      const activeProvider = providerOverride || activeConversation.provider;
-      const activeModel = modelOverride || activeConversation.model;
       const keys = JSON.parse(localStorage.getItem('chatbot_api_keys') || '[]');
       const keyRecord = keys.find(
         (k: any) =>
@@ -149,18 +176,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       // (messages state may still hold the previous conversation's data when
       // startNewConversation and sendMessage run in the same tick).
       const freshMessages = await getMessages(activeConversation.id);
-      const allMessages = [...freshMessages, userMsg].map((m) => ({
-        role: m.role,
-        content: m.images && m.images.length > 0
-          ? [
-              { type: 'text', text: m.content },
-              ...m.images.map((img) => ({
-                type: 'image_url',
-                image_url: { url: img },
-              })),
-            ]
-          : m.content,
-      }));
+      // Filter out divider messages — they are UI-only, not sent to the LLM
+      const allMessages = [...freshMessages, userMsg]
+        .filter((m) => m.role !== 'divider')
+        .map((m) => ({
+          role: m.role,
+          content: m.images && m.images.length > 0
+            ? [
+                { type: 'text', text: m.content },
+                ...m.images.map((img) => ({
+                  type: 'image_url',
+                  image_url: { url: img },
+                })),
+              ]
+            : m.content,
+        }));
 
       setLoading(true);
       streamingConvIdRef.current = activeConversation.id;

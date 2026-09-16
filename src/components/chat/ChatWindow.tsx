@@ -208,8 +208,7 @@ export default function ChatWindow({ onOpenSidebar }: { onOpenSidebar?: () => vo
               Start a Conversation
             </h3>
             <p className="text-xs sm:text-sm text-text-secondary">
-              Type a message below to begin chatting with{' '}
-              {activeConversation?.model || 'an AI model'}
+              Type a message below to begin chatting
             </p>
           </div>
         ) : (

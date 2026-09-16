@@ -1,2 +1,7 @@
 i want to create those both dropdown menu's corner rounded so its looks consistence and looks perfect and make highlighted in white color instead of sky blue.
 387 346 <346px see responsive.
+
+consistanse ai model during switching chats according last message on chat 
+refrace make new chat, so its not create new and stick that last peompt by user or user see the chat's section
+
+error handaling
