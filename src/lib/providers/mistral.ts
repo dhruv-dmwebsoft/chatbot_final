@@ -1,4 +1,5 @@
 import { ProviderAdapter } from './index';
+import { ProviderError } from '@/lib/errors';
 import { BASE_SYSTEM_PROMPT } from '@/lib/systemPrompt';
 
 export const mistralAdapter: ProviderAdapter = {
@@ -35,7 +36,10 @@ export const mistralAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || 'Chat request failed');
+      throw new ProviderError(
+        response.status,
+        (error.error?.message || error.message || (typeof error.error === 'string' ? error.error : '') || 'Chat request failed').slice(0, 500)
+      );
     }
 
     return stream ? response.body : response.json();

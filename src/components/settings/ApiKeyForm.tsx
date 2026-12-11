@@ -75,7 +75,7 @@ export default function ApiKeyForm({
     setColor('#6b7280');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!providerName.trim() || !apiKey.trim()) return;
 
@@ -100,7 +100,7 @@ export default function ApiKeyForm({
       createdAt: editRecord?.createdAt || new Date().toISOString(),
     };
 
-    saveApiKey(record);
+    await saveApiKey(record);
     onSave();
     onClose();
     resetForm();

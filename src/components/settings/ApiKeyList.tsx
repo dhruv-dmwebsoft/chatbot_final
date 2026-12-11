@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { ApiKeyRecord } from '@/types';
-import { getProviderInfo } from '@/lib/providers';
 import { deleteApiKey, updateApiKeyStatus, saveApiKey, getApiKeyById } from '@/lib/api-keys';
 import Button from '@/components/ui/Button';
 import StatusBadge from './StatusBadge';
@@ -32,29 +31,29 @@ export default function ApiKeyList({
         }),
       });
       const data = await response.json();
-      updateApiKeyStatus(key.id, data.status);
+      await updateApiKeyStatus(key.id, data.status);
       // Merge API-returned models with user-entered models (don't replace) —
       // only when the key has "auto search remaining models" enabled.
       if (key.autoSearchModels !== false && data.models && data.models.length > 0) {
-        const existing = getApiKeyById(key.id);
+        const existing = await getApiKeyById(key.id);
         if (existing) {
           const userModels = Array.isArray(existing.models) ? existing.models : [];
           const apiModels = data.models.filter((m: string) => !userModels.includes(m));
-          saveApiKey({ ...existing, models: [...userModels, ...apiModels] });
+          await saveApiKey({ ...existing, models: [...userModels, ...apiModels] });
         }
       }
       onRefresh();
     } catch {
-      updateApiKeyStatus(key.id, 'invalid');
+      await updateApiKeyStatus(key.id, 'invalid');
       onRefresh();
     } finally {
       setTestingId(null);
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm('Delete this API key?')) {
-      deleteApiKey(id);
+      await deleteApiKey(id);
       onRefresh();
     }
   };

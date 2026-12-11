@@ -1,4 +1,5 @@
 import { ProviderAdapter } from './index';
+import { ProviderError } from '@/lib/errors';
 import { BASE_SYSTEM_PROMPT } from '@/lib/systemPrompt';
 
 export const geminiAdapter: ProviderAdapter = {
@@ -47,7 +48,7 @@ export const geminiAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.error?.message || 'Chat request failed');
+      throw new ProviderError(response.status, error.error?.message || 'Chat request failed');
     }
 
     if (stream) {
@@ -68,6 +69,21 @@ export const geminiAdapter: ProviderAdapter = {
               if (line.startsWith('data: ')) {
                 try {
                   const data = JSON.parse(line.slice(6));
+                  if (data.error) {
+                    // Forward Gemini stream errors so they aren't silently dropped.
+                    controller.enqueue(
+                      new TextEncoder().encode(
+                        `data: ${JSON.stringify({
+                          error: {
+                            status: typeof data.error.code === 'number' ? data.error.code : 500,
+                            message: data.error.message || 'The provider returned an error',
+                          },
+                        })}\n\n`
+                      )
+                    );
+                    controller.close();
+                    return;
+                  }
                   const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
                   if (text) {
                     const chunk = { choices: [{ delta: { content: text } }] };

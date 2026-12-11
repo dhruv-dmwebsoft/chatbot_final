@@ -3,6 +3,8 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 import CodeBlock from './CodeBlock';
 
 interface MarkdownMessageProps {
@@ -14,6 +16,7 @@ export default function MarkdownMessage({ content }: MarkdownMessageProps) {
     <div className="text-[14px] sm:text-[16px] leading-[1.6] px-4 py-2.5 overflow-hidden min-w-0 max-w-full break-words" style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
           code({ className, children, ...props }) {
             const match = /language-(\w+)/.exec(className || '');

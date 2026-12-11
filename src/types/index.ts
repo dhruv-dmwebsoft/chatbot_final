@@ -51,6 +51,10 @@ export interface Message {
     prompt: number;
     completion: number;
   };
+  /** True when this message is an error shown inline in chat. */
+  isError?: boolean;
+  /** True when the response was stopped by the user before completion. */
+  isPartial?: boolean;
 }
 
 export interface ChatRequest {

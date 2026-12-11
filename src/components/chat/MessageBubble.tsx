@@ -168,11 +168,11 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
     );
   }
 
-  // Divider / model-change label — plain muted text, centered
+  // Divider / model-change label — plain muted text, aligned above the user bubble
   if (message.role === 'divider') {
     return (
-      <div className="flex justify-center my-3">
-        <span className="text-xs text-text-muted">{message.content}</span>
+      <div className="flex justify-center py-4">
+        <span className="text-[11px] text-text-muted">{message.content}</span>
       </div>
     );
   }
@@ -189,9 +189,11 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
         {/* Message bubble */}
         <div
           className={`rounded-2xl text-[14px] sm:text-[16px] leading-[1.6] break-words ${
-            isUser
-              ? 'bg-[var(--user-bubble)] text-text-primary max-w-[80%] px-4 py-2.5'
-              : 'text-text-primary max-w-full min-w-0 overflow-hidden'
+            message.isError
+              ? 'bg-red-500/10 border border-red-500/30 text-red-400 max-w-full px-4 py-3'
+              : isUser
+                ? 'bg-[var(--user-bubble)] text-text-primary max-w-[80%] px-4 py-2.5'
+                : 'text-text-primary max-w-full min-w-0 overflow-hidden'
           }`}
         >
           {/* Images */}
@@ -215,6 +217,15 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
               className={`${isUser ? '' : 'px-4 py-3 min-w-0'}`}
               style={isUser ? { overflowWrap: 'break-word', wordBreak: 'break-word' } : undefined}
             >
+              {/* Error icon */}
+              {message.isError && (
+                <div className="flex items-center gap-1.5 mb-1.5 text-red-400">
+                  <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
+                  <span className="text-xs font-medium">Error</span>
+                </div>
+              )}
               {isUser ? (
                 <>
                   <div
@@ -255,6 +266,12 @@ export default function MessageBubble({ message, isLastUserMessage, onDelete, on
               ) : (
                 <MarkdownMessage content={message.content} />
               )}
+            </div>
+          )}
+          {/* Partial / stopped indicator */}
+          {message.isPartial && (
+            <div className={`text-[11px] text-text-muted ${message.isError ? 'px-4 pb-1' : 'px-4 pb-1'}`}>
+              (Stopped)
             </div>
           )}
         </div>

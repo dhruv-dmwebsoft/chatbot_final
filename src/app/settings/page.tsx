@@ -38,7 +38,7 @@ export default function SettingsPage() {
   const [showForm, setShowForm] = useState(false);
   const { theme, setTheme } = useTheme();
 
-  const refresh = () => setKeys(getApiKeys());
+  const refresh = async () => setKeys(await getApiKeys());
 
   useEffect(() => {
     refresh();
@@ -273,6 +273,19 @@ function ApiKeysSettings({
       </div>
 
       <ApiKeyList keys={keys} onRefresh={onRefresh} />
+
+      {/* Scoped-key guidance — recommend restricted/rotated provider keys */}
+      <div className="mt-6 p-4 bg-bg-secondary rounded-xl border border-[var(--border-color-light)]">
+        <p className="text-xs sm:text-sm font-medium text-text-primary">
+          🔒 Keys are encrypted before they’re stored locally, but anyone with
+          access to this browser could still use them.
+        </p>
+        <ul className="mt-2 text-[11px] sm:text-xs text-text-secondary space-y-1">
+          <li>• Create provider keys with <span className="text-text-primary">restricted or scoped permissions</span> where available (read/chat-only).</li>
+          <li>• Set a <span className="text-text-primary">spending limit</span> on each key when your provider supports it.</li>
+          <li>• <span className="text-text-primary">Rotate keys</span> regularly — the key never leaves this device, but the browser session is not a trust boundary.</li>
+        </ul>
+      </div>
 
       <ApiKeyForm
         isOpen={showForm}

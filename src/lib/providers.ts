@@ -71,9 +71,9 @@ export const KNOWN_PROVIDERS: ProviderInfo[] = [
  * Get provider info for display — reads from user's saved API keys.
  * Returns the best match (prefers valid keys).
  */
-export function getProviderInfo(id: Provider): ProviderInfo | undefined {
+export async function getProviderInfo(id: Provider): Promise<ProviderInfo | undefined> {
   if (typeof window === 'undefined') return undefined;
-  const keys = getApiKeys();
+  const keys = await getApiKeys();
   const matching = keys.filter((k) => k.provider === id);
   if (matching.length === 0) return undefined;
 
@@ -95,9 +95,9 @@ export function getProviderInfo(id: Provider): ProviderInfo | undefined {
  * Get available provider IDs — only providers the user has added,
  * ordered so the best working provider comes first (valid > untested > invalid).
  */
-export function getAvailableProviders(): Provider[] {
+export async function getAvailableProviders(): Promise<Provider[]> {
   if (typeof window === 'undefined') return [];
-  const keys = getApiKeys();
+  const keys = await getApiKeys();
   const byProvider = new Map<Provider, typeof keys>();
   for (const key of keys) {
     const list = byProvider.get(key.provider) || [];
@@ -119,9 +119,9 @@ function bestStatusRank(keys: ApiKeyRecord[]): number {
 /**
  * Get models for a provider — from ALL user's saved API keys for that provider.
  */
-export function getProviderModels(id: Provider): string[] {
+export async function getProviderModels(id: Provider): Promise<string[]> {
   if (typeof window === 'undefined') return [];
-  const keys = getApiKeys();
+  const keys = await getApiKeys();
   const matching = keys.filter((k) => k.provider === id);
   if (matching.length === 0) return [];
   // Collect all models from all keys for this provider, deduplicated

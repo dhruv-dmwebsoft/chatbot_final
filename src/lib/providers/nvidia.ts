@@ -1,4 +1,5 @@
 import { ProviderAdapter } from './index';
+import { ProviderError } from '@/lib/errors';
 import { BASE_SYSTEM_PROMPT } from '@/lib/systemPrompt';
 
 export const nvidiaAdapter: ProviderAdapter = {
@@ -14,7 +15,7 @@ export const nvidiaAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      return { valid: false, error: error.message || 'Invalid API key' };
+      return { valid: false, error: error.detail || error.message || 'Invalid API key' };
     }
 
     const data = await response.json();
@@ -36,8 +37,10 @@ export const nvidiaAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({}));
-      console.error('NVIDIA API error:', response.status, errorBody);
-      throw new Error(errorBody.message || `NVIDIA API error: ${response.status}`);
+      // NVIDIA returns { status, title, detail } — NOT the { message } shape
+      // that OpenAI-compatible providers use.
+      const detail = errorBody.detail || errorBody.message || errorBody.title || '';
+      throw new ProviderError(response.status, detail.slice(0, 500) || `NVIDIA API error: ${response.status}`);
     }
 
     return stream ? response.body : response.json();

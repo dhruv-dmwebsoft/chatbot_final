@@ -15,20 +15,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var theme = localStorage.getItem('chatbot_theme') || 'dark';
-                  document.documentElement.className = theme;
-                } catch(e) {
-                  document.documentElement.className = 'dark';
-                }
-              })();
-            `,
-          }}
-        />
+        {/* External so a strict Content-Security-Policy (script-src 'self') doesn't need an inline-script hash. */}
+        <script src="/theme-init.js" />
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>

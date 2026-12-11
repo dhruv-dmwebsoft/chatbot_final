@@ -1,23 +1,35 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
-import { Conversation, Message, Provider } from '@/types';
+import { Conversation, Message, Provider, ApiKeyRecord } from '@/types';
 import {
   getAllConversations,
   createConversation,
   deleteConversation,
+  getConversation,
   getMessages,
   addMessage,
   searchMessages,
   updateConversation,
 } from '@/lib/db';
+import { getApiKeyForProvider } from '@/lib/api-keys';
 import { TITLE_GENERATION_PROMPT } from '@/lib/systemPrompt';
+import { ProviderError, readErrorBody, friendlyError } from '@/lib/errors';
+
+const LAST_CONVERSATION_KEY = 'chatbot_last_conversation';
+
+// Longest we'll wait for a provider to start/continue a stream before giving up.
+const STREAM_TIMEOUT_MS = 120_000;
 
 interface ChatContextType {
   conversations: Conversation[];
   activeConversation: Conversation | null;
   messages: Message[];
   loading: boolean;
+  /** True while messages for the active conversation are being fetched from IndexedDB */
+  loadingMessages: boolean;
+  /** True until the initial conversation restore (from localStorage) has resolved */
+  restoringConversation: boolean;
   /** True only when the active conversation is the one currently being streamed */
   isStreamingActive: boolean;
   /** The assistant reply currently being streamed, or null when idle.
@@ -44,6 +56,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const activeConversationRef = useRef<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
+  // Start as true so the skeleton shows immediately on page load while the
+  // conversation and messages are being restored from localStorage/IndexedDB.
+  const [loadingMessages, setLoadingMessages] = useState(true);
+  // True until the initial conversation restore check has resolved — prevents
+  // the "new chat" empty state from flashing before activeConversation is set.
+  const [restoringConversation, setRestoringConversation] = useState(true);
   const abortControllerRef = useRef<AbortController | null>(null);
   // Track which conversation is currently being streamed
   const streamingConvIdRef = useRef<string | null>(null);
@@ -68,11 +86,60 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     refreshConversations();
   }, [refreshConversations]);
 
+  // ── Restore the last-active conversation on page refresh ──
+  // If there's a saved conversation, keep loadingMessages=true until
+  // messages finish loading (handled by the effect below). If there's
+  // no saved conversation, clear the skeleton immediately.
+  useEffect(() => {
+    const savedId = localStorage.getItem(LAST_CONVERSATION_KEY);
+    if (!savedId) {
+      setRestoringConversation(false);
+      setLoadingMessages(false);
+      return;
+    }
+    getConversation(savedId)
+      .then((conv) => {
+        if (conv && !activeConversationRef.current) {
+          setActiveConversation(conv);
+          // Don't clear loadingMessages here — the effect below keeps the
+          // skeleton up until the messages have actually loaded. But DO clear
+          // restoringConversation, otherwise the skeleton would stick forever.
+          setRestoringConversation(false);
+        } else {
+          setRestoringConversation(false);
+          setLoadingMessages(false);
+        }
+      })
+      .catch(() => {
+        setRestoringConversation(false);
+        setLoadingMessages(false);
+      });
+  }, []);
+
+  // ── Remember which conversation was last active ──
+  const setActiveAndRemember = useCallback((conv: Conversation | null) => {
+    setActiveConversation(conv);
+    if (conv) {
+      localStorage.setItem(LAST_CONVERSATION_KEY, conv.id);
+    } else {
+      localStorage.removeItem(LAST_CONVERSATION_KEY);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeConversation) {
-      getMessages(activeConversation.id).then(setMessages);
+      const start = Date.now();
+      getMessages(activeConversation.id).then((msgs) => {
+        setMessages(msgs);
+        // Keep skeleton visible for at least 400ms so the transition feels smooth
+        // instead of flashing a blank screen for < 1ms while IndexedDB resolves.
+        const elapsed = Date.now() - start;
+        const remaining = Math.max(0, 400 - elapsed);
+        setTimeout(() => setLoadingMessages(false), remaining);
+      }).catch(() => setLoadingMessages(false));
     } else {
       setMessages([]);
+      setLoadingMessages(false);
     }
   }, [activeConversation]);
 
@@ -90,10 +157,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       await refreshConversations();
       // Set ref immediately so sendMessage can read it in same tick
       activeConversationRef.current = conv;
-      setActiveConversation(conv);
+      setActiveAndRemember(conv);
       return conv;
     },
-    [refreshConversations]
+    [refreshConversations, setActiveAndRemember]
   );
 
   const stopStreaming = useCallback(() => {
@@ -120,7 +187,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       const existingMessages = await getMessages(activeConversation.id);
       const isFirstMsgInConv = existingMessages.filter((m) => m.role === 'user').length === 0;
       // Determine last-used model from the most recent divider in message history,
-      // NOT from activeConversation.model which is set at creation and never updated.
+      // NOT from activeConversation.model which is updated lazily on send start below.
       const lastDivider = existingMessages.filter((m) => m.role === 'divider').pop();
       const lastUsedModel = lastDivider
         ? lastDivider.content.replace('Start chat with ', '').replace('Switched to ', '')
@@ -152,20 +219,24 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       };
       await addMessage(userMsg);
       setMessages((prev) => [...prev, userMsg]);
-      const keys = JSON.parse(localStorage.getItem('chatbot_api_keys') || '[]');
-      const keyRecord = keys.find(
-        (k: any) =>
-          k.provider === activeProvider &&
-          (k.status === 'valid' || k.status === 'untested')
-      );
+
+      // Resolve the API key (async — decrypts from localStorage). A failure to
+      // decrypt degrades to "no key" rather than aborting the whole send.
+      let keyRecord: ApiKeyRecord | undefined;
+      try {
+        keyRecord = await getApiKeyForProvider(activeProvider);
+      } catch {
+        keyRecord = undefined;
+      }
 
       if (!keyRecord) {
         const errorMsg: Message = {
           id: crypto.randomUUID(),
           conversationId: activeConversation.id,
           role: 'assistant',
-          content: 'No valid API key found for this provider. Please add one in Settings.',
+          content: "You haven't added a working access key for this AI service yet. Open Settings → API Keys and add one to get started.",
           timestamp: new Date().toISOString(),
+          isError: true,
         };
         await addMessage(errorMsg);
         setMessages((prev) => [...prev, errorMsg]);
@@ -231,27 +302,30 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (isFirstMessage) {
         const promptUpdated = { ...touchedConversation, title: promptTitle };
         await updateConversation(promptUpdated);
-        setActiveConversation(promptUpdated);
+        setActiveAndRemember(promptUpdated);
         await refreshConversations();
       }
+
+      // ── Timeout guard ──
+      // A manual timeout (not AbortSignal.timeout) so we can tell a server
+      // timeout apart from a deliberate user Stop, and clear it on success.
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, STREAM_TIMEOUT_MS);
 
       // ── Fire BOTH requests in parallel (async) ──
       // 1) Main response stream  2) Title generation (first message only)
       const mainResponsePromise = (async () => {
         try {
-          console.log('Sending chat request:', {
-            provider: activeProvider,
-            model: activeModel,
-            baseUrl: keyRecord.baseUrl,
-            messageCount: allMessages.length,
-          });
           const response = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               provider: activeProvider,
-              apiKey: keyRecord.apiKey,
-              baseUrl: keyRecord.baseUrl,
+              apiKey: keyRecord!.apiKey,
+              baseUrl: keyRecord!.baseUrl,
               model: activeModel,
               messages: allMessages,
               stream: true,
@@ -260,8 +334,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           });
 
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || 'Chat request failed');
+            // Read the body as text first — providers often reply with a plain
+            // text error (e.g. on 429s) that response.json() would choke on.
+            const bodyMessage = await readErrorBody(response);
+            throw Object.assign(new Error(bodyMessage), { status: response.status });
           }
 
           // Read streaming response — robust SSE parser
@@ -286,18 +362,48 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 streamDone = true;
                 break;
               }
+              let parsed: any;
               try {
-                const parsed = JSON.parse(data);
-                const delta = parsed.choices?.[0]?.delta || {};
-                const token = delta.content || '';
-                if (token) {
-                  assistantContent += token;
-                  setStreamingMessage((m) => (m ? { ...m, content: assistantContent } : m));
-                }
+                parsed = JSON.parse(data);
               } catch {
+                // Malformed line (keep-alive, partial chunk, provider quirk) —
+                // skip it; never treat a parse failure as a fatal error.
                 console.warn('[SSE] skipped unparseable:', data.slice(0, 120));
+                continue;
+              }
+              // Provider may send an inline error payload even on HTTP 200
+              // (some streams first chunk an error object). Surface it as a real
+              // error instead of silently dropping it.
+              if (parsed.error) {
+                const streamStatus =
+                  typeof parsed.error.status === 'number' ? parsed.error.status : undefined;
+                const streamMessage = parsed.error.message || String(parsed.error);
+                throw streamStatus
+                  ? new ProviderError(streamStatus, streamMessage)
+                  : new Error(streamMessage);
+              }
+              const delta = parsed.choices?.[0]?.delta || {};
+              const token = delta.content || '';
+              if (token) {
+                assistantContent += token;
+                setStreamingMessage((m) => (m ? { ...m, content: assistantContent } : m));
               }
             }
+          }
+
+          // Guard: if the stream ended with no content at all, treat it as a
+          // failure rather than persisting a blank bubble.
+          if (!assistantContent.trim()) {
+            const emptyMsg: Message = {
+              ...assistantMsg,
+              id: crypto.randomUUID(),
+              content: "The AI didn't send anything back. This can happen if the model is temporarily unavailable — try sending your message again.",
+              isError: true,
+            };
+            await addMessage(emptyMsg);
+            setStreamingMessage(null);
+            appendIfOnConv(emptyMsg);
+            return;
           }
 
           // Save assistant message to IndexedDB
@@ -309,26 +415,46 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           setStreamingMessage(null);
           appendIfOnConv(finalAssistantMsg);
         } catch (error: any) {
-          if (error.name === 'AbortError') {
+          if (timedOut) {
+            // Server didn't respond in time — abort was our own doing.
+            const errorMsg: Message = {
+              ...assistantMsg,
+              id: crypto.randomUUID(),
+              content: friendlyError(undefined, '', error),
+              isError: true,
+            };
+            await addMessage(errorMsg);
+            setStreamingMessage(null);
+            appendIfOnConv(errorMsg);
+          } else if (error.name === 'AbortError') {
+            // User clicked Stop — keep any partial response.
             if (assistantContent) {
               const partialMsg: Message = {
                 ...assistantMsg,
                 content: assistantContent,
+                isPartial: true,
               };
               await addMessage(partialMsg);
               setStreamingMessage(null);
               appendIfOnConv(partialMsg);
             } else {
+              // No tokens received — show a "stopped" message so the user gets feedback.
+              const stoppedMsg: Message = {
+                ...assistantMsg,
+                content: 'Response stopped before anything came back.',
+                isPartial: true,
+              };
+              await addMessage(stoppedMsg);
               setStreamingMessage(null);
+              appendIfOnConv(stoppedMsg);
             }
           } else {
-            console.error('Chat send error:', error);
+            const friendly = friendlyError(error?.status, error?.message || '', error);
             const errorMsg: Message = {
+              ...assistantMsg,
               id: crypto.randomUUID(),
-              conversationId: streamConversationId,
-              role: 'assistant',
-              content: `Error: ${error.message}`,
-              timestamp: new Date().toISOString(),
+              content: friendly,
+              isError: true,
             };
             await addMessage(errorMsg);
             setStreamingMessage(null);
@@ -338,14 +464,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       })();
 
       // ── Title generation (fires at the same time as main response) ──
+      // Shares the same AbortController + timeout so a stopped/hung session
+      // never leaves the title request running or the loading spinner stuck.
       const titlePromise = isFirstMessage
         ? fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               provider: activeProvider,
-              apiKey: keyRecord.apiKey,
-              baseUrl: keyRecord.baseUrl,
+              apiKey: keyRecord!.apiKey,
+              baseUrl: keyRecord!.baseUrl,
               model: activeModel,
               messages: [
                 { role: 'system', content: TITLE_GENERATION_PROMPT },
@@ -353,6 +481,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
               ],
               stream: false,
             }),
+            signal: controller.signal,
           })
             .then(async (titleResponse) => {
               if (titleResponse.ok) {
@@ -367,7 +496,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                     updatedAt: new Date().toISOString(),
                   };
                   await updateConversation(updated);
-                  setActiveConversation(updated);
+                  setActiveAndRemember(updated);
                   await refreshConversations();
                   const backspaceTime = promptTitle.length * 30;
                   const typeTime = generatedTitle.length * 40;
@@ -376,32 +505,60 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
               }
             })
             .catch((err) => {
-              console.warn('Title generation failed:', err);
+              // Silent on Stop/timeout; the main stream already reports those.
+              if (err?.name !== 'AbortError') console.warn('Title generation failed:', err);
             })
         : Promise.resolve();
 
-      // Wait for both to complete (main response is priority, title can finish anytime)
-      await Promise.all([mainResponsePromise, titlePromise]);
+      // Wait for both to complete, then ALWAYS clean up — even if something
+      // unexpected rejected (the old code could leave loading stuck on a
+      // hanging title request or an IndexedDB write error).
+      try {
+        await Promise.all([mainResponsePromise, titlePromise]);
+      } finally {
+        clearTimeout(timeoutId);
+        abortControllerRef.current = null;
+        if (streamingConvIdRef.current === streamConversationId) {
+          streamingConvIdRef.current = null;
+        }
+        setLoading(false);
 
-      // Cleanup
-      abortControllerRef.current = null;
-      if (streamingConvIdRef.current === streamConversationId) {
-        streamingConvIdRef.current = null;
+        // ── Remember which model/provider this chat last used ──
+        // Persist on the conversation record so switching back to this chat
+        // restores its own model, not whatever chat was open before.
+        try {
+          const latest = await getConversation(streamConversationId);
+          if (latest) {
+            const updated = {
+              ...latest,
+              provider: activeProvider,
+              model: activeModel,
+              updatedAt: new Date().toISOString(),
+            };
+            await updateConversation(updated);
+            if (activeConversationRef.current?.id === streamConversationId) {
+              setActiveAndRemember(updated);
+            }
+            await refreshConversations();
+          }
+        } catch {
+          // Best-effort: a failed write-back shouldn't surface an error.
+        }
       }
-      setLoading(false);
     },
-    [activeConversation]
+    [refreshConversations, setActiveAndRemember]
   );
 
   const deleteConv = useCallback(
     async (id: string) => {
       await deleteConversation(id);
       if (activeConversation?.id === id) {
-        setActiveConversation(null);
+        activeConversationRef.current = null;
+        setActiveAndRemember(null);
       }
       await refreshConversations();
     },
-    [activeConversation, refreshConversations]
+    [activeConversation, refreshConversations, setActiveAndRemember]
   );
 
   const searchConversations = useCallback(async (query: string) => {
@@ -422,11 +579,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         activeConversation,
         messages,
         loading,
+        loadingMessages,
+        restoringConversation,
         isStreamingActive,
         streamingMessage,
         renamingConvId,
         renameOldTitle,
-        setActiveConversation,
+        setActiveConversation: setActiveAndRemember,
         startNewConversation,
         sendMessage,
         stopStreaming,

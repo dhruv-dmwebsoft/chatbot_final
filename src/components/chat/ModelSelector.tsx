@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Provider } from '@/types';
+import { Provider, ProviderInfo } from '@/types';
 import {
   getAvailableProviders,
   getProviderInfo,
@@ -81,20 +81,47 @@ export default function ModelSelector({
   onModelChange,
 }: ModelSelectorProps) {
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [providerInfoMap, setProviderInfoMap] = useState<Map<string, ProviderInfo>>(new Map());
+  const [models, setModels] = useState<string[]>([]);
 
+  // API keys decrypt asynchronously, so resolve the provider list once.
   useEffect(() => {
-    const available = getAvailableProviders();
-    setProviders(available);
-
-    // If current provider not available, switch to first one
-    if (available.length > 0 && !available.includes(selectedProvider)) {
-      onProviderChange(available[0]);
-      const models = getProviderModels(available[0]);
-      if (models.length > 0) onModelChange(models[0]);
-    }
+    let cancelled = false;
+    (async () => {
+      const available = await getAvailableProviders();
+      const infoMap = new Map<string, ProviderInfo>();
+      for (const p of available) {
+        const info = await getProviderInfo(p);
+        if (info) infoMap.set(p, info);
+      }
+      if (cancelled) return;
+      setProviders(available);
+      setProviderInfoMap(infoMap);
+      // If the current provider is no longer available, switch to the first one.
+      if (available.length > 0 && !available.includes(selectedProvider)) {
+        const firstModels = await getProviderModels(available[0]);
+        if (!cancelled) {
+          onProviderChange(available[0]);
+          if (firstModels.length > 0) onModelChange(firstModels[0]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const models = getProviderModels(selectedProvider);
+  // Models for the selected provider (also async-decrypted).
+  useEffect(() => {
+    let cancelled = false;
+    getProviderModels(selectedProvider).then((ms) => {
+      if (!cancelled) setModels(ms || []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProvider]);
 
   if (providers.length === 0) {
     return (
@@ -109,15 +136,10 @@ export default function ModelSelector({
       <CustomSelect
         value={selectedProvider}
         options={providers.map((id) => {
-          const info = getProviderInfo(id);
+          const info = providerInfoMap.get(id);
           return { value: id, label: info?.name || id };
         })}
-        onChange={(val) => {
-          const provider = val as Provider;
-          onProviderChange(provider);
-          const providerModels = getProviderModels(provider);
-          if (providerModels.length > 0) onModelChange(providerModels[0]);
-        }}
+        onChange={(val) => onProviderChange(val as Provider)}
         placeholder="Provider"
       />
       <CustomSelect

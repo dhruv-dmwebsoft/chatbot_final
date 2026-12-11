@@ -13,28 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Welcome.md",
+                "file": "SSPL_DEVELOPMENT_CONTEXT.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Welcome"
-            }
-          }
-        ]
-      },
-      {
-        "id": "b69db26853078062",
-        "type": "tabs",
-        "children": [
-          {
-            "id": "0d20f27770f2c134",
-            "type": "leaf",
-            "state": {
-              "type": "graph",
-              "state": {},
-              "icon": "lucide-git-fork",
-              "title": "Graph view"
+              "title": "SSPL_DEVELOPMENT_CONTEXT"
             }
           }
         ]
@@ -206,8 +190,10 @@
   },
   "active": "d7b45f13e5ab560b",
   "lastOpenFiles": [
+    "SSPL_DEVELOPMENT_CONTEXT.md",
+    "Welcome.md",
+    "superscent",
     "chatbot",
-    "create a link.md",
-    "Welcome.md"
+    "create a link.md"
   ]
 }

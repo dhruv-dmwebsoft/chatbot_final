@@ -1,4 +1,5 @@
 import { ProviderAdapter } from './index';
+import { ProviderError } from '@/lib/errors';
 import { BASE_SYSTEM_PROMPT } from '@/lib/systemPrompt';
 
 export const openaiAdapter: ProviderAdapter = {
@@ -35,7 +36,8 @@ export const openaiAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || 'Chat request failed');
+      const detail = error.error?.message || error.message || (typeof error.error === 'string' ? error.error : '');
+      throw new ProviderError(response.status, (detail || 'Chat request failed').slice(0, 500));
     }
 
     return stream ? response.body : response.json();

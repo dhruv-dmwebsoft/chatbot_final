@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getAdapter, SUPPORTED_MODELS } from '@/lib/providers/index';
+import { ProviderError } from '@/lib/errors';
 import { Provider } from '@/types';
 
 export async function POST(request: NextRequest) {
@@ -55,9 +56,12 @@ export async function POST(request: NextRequest) {
     return jsonResult;
   } catch (error: any) {
     console.error('Chat API error:', error);
+    // Preserve the provider's HTTP status (invalid key 401, model not found 404,
+    // rate limit 429, …) so the frontend shows the specific, actionable error.
+    const status = error instanceof ProviderError && error.status ? error.status : 500;
     return new Response(
       JSON.stringify({ error: error.message || 'Chat request failed' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      { status, headers: { 'Content-Type': 'application/json' } }
     );
   }
 }

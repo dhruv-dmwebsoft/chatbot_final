@@ -2,7 +2,6 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Conversation } from '@/types';
-import { getProviderInfo } from '@/lib/providers';
 import { useChat } from '@/contexts/ChatContext';
 import { updateConversation } from '@/lib/db';
 import SearchBar from './SearchBar';

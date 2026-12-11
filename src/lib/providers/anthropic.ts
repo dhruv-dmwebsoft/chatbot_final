@@ -1,4 +1,5 @@
 import { ProviderAdapter } from './index';
+import { ProviderError } from '@/lib/errors';
 import { BASE_SYSTEM_PROMPT } from '@/lib/systemPrompt';
 
 export const anthropicAdapter: ProviderAdapter = {
@@ -65,7 +66,7 @@ export const anthropicAdapter: ProviderAdapter = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.error?.message || 'Chat request failed');
+      throw new ProviderError(response.status, error.error?.message || 'Chat request failed');
     }
 
     if (stream) {
@@ -93,6 +94,23 @@ export const anthropicAdapter: ProviderAdapter = {
                 }
                 try {
                   const event = JSON.parse(data);
+                  if (event.type === 'error') {
+                    // Forward provider errors to the frontend as an OpenAI-style
+                    // error event so a streamed failure isn't silently dropped.
+                    const providerError = event.error || {};
+                    const code = typeof providerError.type === 'string' && /invalid|not_found|not-found|does_not_exist/i.test(providerError.type)
+                      ? 404
+                      : providerError.status || 500;
+                    controller.enqueue(
+                      new TextEncoder().encode(
+                        `data: ${JSON.stringify({
+                          error: { status: code, message: providerError.message || 'The provider returned an error' },
+                        })}\n\n`
+                      )
+                    );
+                    controller.close();
+                    return;
+                  }
                   if (event.type === 'content_block_delta') {
                     const chunk = {
                       choices: [
